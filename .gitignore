@@ -1,0 +1,11 @@
+# Editor / local artifacts (not part of the live site)
+screens/
+.thumbnail
+Luchybarber - Inicio (opciones).dc.html
+Luchybarber-original-backup.html.bak
+uploads/pasted-*
+uploads/screen.png
+
+# Old template media (Luchy Barber) — not referenced by the Toni Saura site
+uploads/luchybarber_media/
+uploads/clubs/
