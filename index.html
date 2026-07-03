@@ -57,6 +57,7 @@
   .lb-play{transition:transform .3s, background .2s}
   .lb-reelcard:hover .lb-play{transform:translate(-50%,-50%) scale(1.12);background:#E4002B;color:#fff}
   .lb-gbtn{transition:background .2s,color .2s,border-color .2s}
+  #lb-heromute:hover{background:rgba(228,0,43,.85);transform:scale(1.06)}
   #lb-hours [data-day].today{background:rgba(228,0,43,.14);border-left:3px solid #E4002B}
   .fp-card{transition:transform .35s cubic-bezier(.2,.7,.2,1),box-shadow .35s}
   .fp-card:hover{transform:translateY(-16px);box-shadow:0 40px 80px rgba(0,0,0,.6)}
@@ -205,7 +206,7 @@
 
   <!-- ===================== HERO (neón ladrillo) ===================== -->
   <section id="inicio" style="position:relative;min-height:100vh;display:flex;align-items:flex-end;justify-content:center;overflow:hidden;background:#05070c">
-    <video autoplay muted loop playsinline poster="uploads/tonisaura_media/images/DQM4BLPjB1t_poster.jpg" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 42%"><source src="uploads/tonisaura_media/videos/DQM4BLPjB1t.mp4" type="video/mp4"></video>
+    <video autoplay muted loop playsinline webkit-playsinline preload="auto" poster="uploads/tonisaura_media/images/DQM4BLPjB1t_poster.jpg" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 42%"><source src="uploads/tonisaura_media/videos/DQM4BLPjB1t.mp4" type="video/mp4"></video>
     <div style="position:absolute;inset:0;background:radial-gradient(135% 105% at 50% 28%, rgba(5,7,12,0) 38%, rgba(5,7,12,.55) 100%)"></div>
     <div style="position:absolute;left:0;right:0;bottom:0;height:68%;background:linear-gradient(to bottom, rgba(12,12,14,0) 0%, rgba(12,12,14,.74) 44%, #0c0c0e 84%);pointer-events:none"></div>
     <div style="position:relative;z-index:1;width:100%;max-width:880px;padding:0 28px 7vh;text-align:center">
@@ -216,6 +217,7 @@
       </div>
       <div style="display:flex;align-items:center;justify-content:center;gap:9px;margin-top:26px;font-family:'Space Mono';font-size:12px;letter-spacing:.1em;color:rgba(255,255,255,.55);text-transform:uppercase"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#1ed760;animation:lb-pulse 2s ease infinite"></span><span id="lb-openbadge" data-open="0">Abierto ahora</span> · Sant Quirze del Vallès · 4,9★ Google</div>
     </div>
+    <button id="lb-heromute" aria-label="Activar o silenciar la música" title="Sonido" style="position:absolute;right:22px;bottom:22px;z-index:2;width:46px;height:46px;border-radius:50%;background:rgba(12,12,14,.55);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:17px;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);transition:background .2s,transform .2s">🔇</button>
   </section>
 
   <!-- ===================== STAT BAR ===================== -->
@@ -724,14 +726,68 @@ class Component extends DCLogic {
   componentDidMount() {
     const site = document.getElementById('lb-site');
     if (site) site.classList.add('lb-js');
-    // hero video: React drops the muted attribute, so set it by hand or
-    // autoplay stays blocked by the browser
-    document.querySelectorAll('#inicio video').forEach((v) => {
-      v.muted = true;
-      v.setAttribute('muted', '');
-      const p = v.play();
+    // === Vídeo del hero: autoplay + música ==================================
+    // React elimina los atributos muted/playsinline al renderizar, así que hay
+    // que fijarlos a mano o el móvil no reproduce el vídeo (queda estático).
+    // La música no puede sonar hasta que el navegador registra un gesto del
+    // usuario: arranca en silencio, el primer toque/clic la activa y al pasar
+    // el hero con el scroll se desvanece y se corta. El botón de la esquina
+    // (#lb-heromute) la enciende o apaga a mano.
+    const hero = document.getElementById('inicio');
+    const hv = hero && hero.querySelector('video');
+    const sndBtn = document.getElementById('lb-heromute');
+    let heroSoundOn = true;   // false cuando el usuario silencia con el botón
+    let heroGesture = false;  // true tras el primer gesto real del usuario
+    const heroVis = () => {
+      if (!hero) return 0;
+      const r = hero.getBoundingClientRect();
+      const vh = window.innerHeight || 1;
+      const vis = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+      return Math.max(0, vis) / Math.min(vh, r.height || vh);
+    };
+    const syncSndBtn = () => { if (sndBtn && hv) sndBtn.textContent = (hv.muted || !heroSoundOn) ? '🔇' : '🔊'; };
+    const updateHeroSound = () => {
+      if (!hv) return;
+      const vis = heroVis();
+      if (!heroGesture || !heroSoundOn || vis < 0.45) {
+        hv.muted = true;
+      } else {
+        hv.muted = false;
+        hv.volume = Math.max(0.05, Math.min(1, (vis - 0.45) / 0.35));
+      }
+      syncSndBtn();
+    };
+    this._updateHeroSound = updateHeroSound;
+    if (hv) {
+      hv.muted = true;
+      hv.setAttribute('muted', '');
+      hv.playsInline = true;
+      hv.setAttribute('playsinline', '');
+      hv.setAttribute('webkit-playsinline', '');
+      hv.autoplay = true;
+      hv.loop = true;
+      const p = hv.play();
       if (p && p.catch) p.catch(() => {});
-    });
+      const firstGesture = (e) => {
+        heroGesture = true;
+        if (hv.paused) { const q = hv.play(); if (q && q.catch) q.catch(() => {}); }
+        // si el gesto es sobre el botón de sonido, que decida su propio click
+        if (e && e.target && e.target.closest && e.target.closest('#lb-heromute')) return;
+        updateHeroSound();
+      };
+      ['pointerdown', 'touchend', 'keydown'].forEach((ev) => document.addEventListener(ev, firstGesture, { once: true, passive: true }));
+      if (sndBtn) sndBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        heroGesture = true;
+        heroSoundOn = hv.muted;   // si estaba en silencio, el usuario quiere sonido (y al revés)
+        updateHeroSound();
+      });
+      window.addEventListener('scroll', updateHeroSound, { passive: true });
+      syncSndBtn();
+    }
+    // el vídeo del modal de reels necesita el mismo arreglo de playsinline
+    const rmv = document.getElementById('lb-reel-video');
+    if (rmv) { rmv.playsInline = true; rmv.setAttribute('playsinline', ''); rmv.setAttribute('webkit-playsinline', ''); }
     // === Enlace de reserva (Booksy) =========================================
     // Todos los botones de reserva abren la página de Booksy de Toni Saura,
     // donde el cliente elige servicio, barbero y hora. Cambia la URL aquí y se
